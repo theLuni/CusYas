@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Player</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html, body {
+            height: 100%;
+            background: #12121a;
+            color: #fff;
+            font-family: system-ui, -apple-system, sans-serif;
+            overflow: hidden;
+        }
+        body {
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* ---------- НАВИГАЦИЯ ---------- */
+        nav {
+            display: flex;
+            gap: 8px;
+            padding: 12px 16px;
+            background: #0e0e16;
+            border-bottom: 1px solid #222;
+            flex-shrink: 0;
+        }
+        .tab {
+            background: transparent;
+            border: 1px solid #333;
+            color: #ccc;
+            padding: 8px 16px;
+            border-radius: 20px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: all 0.2s;
+        }
+        .tab:hover { border-color: #fc3f1d; color: #fff; }
+        .tab.active {
+            background: #fc3f1d;
+            border-color: #fc3f1d;
+            color: #fff;
+        }
+
+        /* ---------- КОНТЕНТ ---------- */
+        #content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 16px;
+        }
+        #content::-webkit-scrollbar { width: 8px; }
+        #content::-webkit-scrollbar-thumb { background: #333; border-radius: 4px; }
+
+        .search-input {
+            width: 100%;
+            padding: 12px 16px;
+            border-radius: 10px;
+            border: 1px solid #333;
+            background: #1a1a2e;
+            color: #fff;
+            font-size: 15px;
+            outline: none;
+            margin-bottom: 16px;
+        }
+        .search-input:focus { border-color: #fc3f1d; }
+
+        .track {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 10px;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: background 0.15s;
+        }
+        .track:hover { background: rgba(255,255,255,0.07); }
+        .track.active { background: rgba(252,63,29,0.15); }
+        .track img {
+            width: 48px;
+            height: 48px;
+            border-radius: 8px;
+            object-fit: cover;
+            background: #222;
+            flex-shrink: 0;
+        }
+        .track .info { flex: 1; overflow: hidden; }
+        .track .title {
+            font-weight: 600;
+            font-size: 14px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .track .artist {
+            font-size: 12px;
+            color: #aaa;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .artist-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+            gap: 16px;
+        }
+        .artist-card {
+            text-align: center;
+            cursor: pointer;
+        }
+        .artist-card img {
+            width: 100%;
+            aspect-ratio: 1;
+            border-radius: 50%;
+            object-fit: cover;
+            background: #222;
+        }
+        .artist-card .name {
+            margin-top: 8px;
+            font-size: 13px;
+            color: #ddd;
+        }
+
+        .empty { color: #666; text-align: center; padding: 40px; }
+
+        /* ---------- ПЛЕЕР ---------- */
+        #player {
+            background: #0e0e16;
+            border-top: 1px solid #222;
+            padding: 12px 16px;
+            flex-shrink: 0;
+        }
+        #player .now {
+            font-size: 13px;
+            color: #aaa;
+            margin-bottom: 8px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        audio { width: 100%; }
+
+        /* ---------- КНОПКА НАСТРОЕК ---------- */
+        #settingsToggle {
+            position: fixed;
+            right: 0;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 36px;
+            height: 72px;
+            background: #1a1a2e;
+            border-radius: 8px 0 0 8px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #fff;
+            font-size: 20px;
+            z-index: 1000;
+            border: 1px solid #333;
+            border-right: none;
+            transition: background 0.2s;
+        }
+        #settingsToggle:hover { background: #252545; }
+
+        /* ---------- ПАНЕЛЬ НАСТРОЕК ---------- */
+        #settingsPanel {
+            position: fixed;
+            right: -300px;
+            top: 0;
+            width: 300px;
+            height: 100vh;
+            background: #12121a;
+            border-left: 1px solid #222;
+            padding: 20px;
+            z-index: 999;
+            transition: right 0.3s ease;
+            overflow-y: auto;
+            box-shadow: -10px 0 30px rgba(0,0,0,0.5);
+        }
+        #settingsPanel h3 {
+            margin-bottom: 16px;
+            font-size: 18px;
+        }
+        #settingsPanel .setting {
+            margin-bottom: 16px;
+        }
+        #settingsPanel label {
+            display: block;
+            font-size: 13px;
+            color: #aaa;
+            margin-bottom: 6px;
+        }
+        #settingsPanel input[type="range"] { width: 100%; }
+        #settingsPanel select {
+            width: 100%;
+            padding: 8px;
+            background: #1a1a2e;
+            color: #fff;
+            border: 1px solid #333;
+            border-radius: 8px;
+        }
+
+        /* ---------- АВТОРИЗАЦИЯ ---------- */
+        #authOverlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(10,10,15,0.95);
+            z-index: 2000;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 16px;
+        }
+        #authOverlay button {
+            background: #fc3f1d;
+            border: none;
+            color: #fff;
+            padding: 14px 32px;
+            border-radius: 12px;
+            font-size: 16px;
+            cursor: pointer;
+        }
+        #authOverlay button:hover { background: #e03616; }
+        #codeBox { display: none; text-align: center; }
+        #codeBox .code {
+            font-size: 32px;
+            letter-spacing: 6px;
+            margin: 12px 0;
+            color: #fc3f1d;
+            font-weight: 700;
+        }
+        #codeBox a { color: #fc3f1d; }
+    </style>
+</head>
+<body>
+
+    <!-- АВТОРИЗАЦИЯ -->
+    <div id="authOverlay">
+        <h2>Яндекс Музыка</h2>
+        <button id="authBtn" onclick="startAuth()">Войти через Яндекс</button>
+        <div id="codeBox">
+            <p>Откройте ссылку и введите код:</p>
+            <div class="code" id="code"></div>
+            <a id="authUrl" href="#" target="_blank">Открыть страницу подтверждения</a>
+        </div>
+    </div>
+
+    <!-- НАВИГАЦИЯ -->
+    <nav>
+        <button data-tab="search" class="tab active">Поиск</button>
+        <button data-tab="collection" class="tab">Коллекция</button>
+        <button data-tab="wave" class="tab">Волна</button>
+        <button data-tab="artists" class="tab">Исполнители</button>
+    </nav>
+
+    <!-- КОНТЕНТ -->
+    <div id="content"></div>
+
+    <!-- ПЛЕЕР -->
+    <div id="player">
+        <div class="now" id="nowPlaying">Ничего не играет</div>
+        <audio id="audio" controls></audio>
+    </div>
+
+    <!-- КНОПКА НАСТРОЕК -->
+    <div id="settingsToggle">⚙</div>
+
+    <!-- ПАНЕЛЬ НАСТРОЕК -->
+    <div id="settingsPanel">
+        <h3>Настройки</h3>
+        <div class="setting">
+            <label>Громкость</label>
+            <input type="range" id="volSlider" min="0" max="1" step="0.01" value="1">
+        </div>
+        <div class="setting">
+            <label>Качество звука</label>
+            <select id="qualitySelect">
+                <option value="low">Низкое</option>
+                <option value="normal" selected>Обычное</option>
+                <option value="high">Высокое</option>
+            </select>
+        </div>
+        <div class="setting">
+            <label>Тема</label>
+            <select id="themeSelect">
+                <option value="dark" selected>Тёмная</option>
+                <option value="light">Светлая</option>
+            </select>
+        </div>
+    </div>
+
+    <script>
+        // ================= АВТОРИЗАЦИЯ =================
+        let authPoll = null;
+
+        async function startAuth() {
+            document.getElementById('authBtn').style.display = 'none';
+            const res = await fetch('/api/auth', { method: 'POST' });
+            const data = await res.json();
+            if (data.user_code) {
+                document.getElementById('codeBox').style.display = 'block';
+                document.getElementById('code').textContent = data.user_code;
+                document.getElementById('authUrl').href = data.url;
+                authPoll = setInterval(checkAuth, 3000);
+            } else {
+                // возможно, токен уже есть
+                checkToken();
+            }
+        }
+
+        async function checkAuth() {
+            const res = await fetch('/api/auth/status');
+            const data = await res.json();
+            if (data.done) {
+                clearInterval(authPoll);
+                document.getElementById('authOverlay').style.display = 'none';
+                init();
+            }
+        }
+
+        async function checkToken() {
+            const res = await fetch('/api/tracks');
+            if (res.status === 200) {
+                document.getElementById('authOverlay').style.display = 'none';
+                init();
+            }
+        }
+
+        // ================= ИНИЦИАЛИЗАЦИЯ =================
+        let currentTab = 'search';
+
+        function init() {
+            renderTab(currentTab);
+        }
+
+        // ================= ВКЛАДКИ =================
+        document.querySelectorAll('.tab').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                currentTab = btn.dataset.tab;
+                renderTab(currentTab);
+            });
+        });
+
+        function renderTab(tab) {
+            const content = document.getElementById('content');
+            if (tab === 'search') {
+                content.innerHTML = `
+                    <input class="search-input" id="searchInput" placeholder="Поиск треков..." autofocus>
+                    <div id="searchResults"></div>
+                `;
+                const input = document.getElementById('searchInput');
+                input.addEventListener('input', debounce(async () => {
+                    const q = input.value.trim();
+                    if (!q) { document.getElementById('searchResults').innerHTML = ''; return; }
+                    const res = await fetch('/api/search?q=' + encodeURIComponent(q));
+                    const tracks = await res.json();
+                    renderTracks(tracks, 'searchResults');
+                }, 400));
+            } else if (tab === 'collection') {
+                content.innerHTML = `<div id="collectionList"><div class="empty">Загрузка...</div></div>`;
+                loadCollection();
+            } else if (tab === 'wave') {
+                content.innerHTML = `<div class="empty">Волна — требует Rotor Sessions API</div>`;
+            } else if (tab === 'artists') {
+                content.innerHTML = `<div id="artistsList"><div class="empty">Загрузка...</div></div>`;
+                loadArtists();
+            }
+        }
+
+        // ================= КОЛЛЕКЦИЯ =================
+        async function loadCollection() {
+            const res = await fetch('/api/tracks');
+            if (res.status === 401) {
+                document.getElementById('authOverlay').style.display = 'flex';
+                return;
+            }
+            const tracks = await res.json();
+            renderTracks(tracks, 'collectionList');
+        }
+
+        // ================= ИСПОЛНИТЕЛИ =================
+        async function loadArtists() {
+            const res = await fetch('/api/artists');
+            const artists = await res.json();
+            const el = document.getElementById('artistsList');
+            if (!artists.length) { el.innerHTML = '<div class="empty">Нет исполнителей</div>'; return; }
+            el.innerHTML = '<div class="artist-grid">' + artists.map(a => `
+                <div class="artist-card" onclick="searchArtist('${a.name.replace(/'/g, "\\'")}')">
+                    <img src="${a.cover || ''}" alt="">
+                    <div class="name">${a.name}</div>
+                </div>
+            `).join('') + '</div>';
+        }
+
+        function searchArtist(name) {
+            document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+            document.querySelector('[data-tab="search"]').classList.add('active');
+            currentTab = 'search';
+            renderTab('search');
+            setTimeout(() => {
+                const input = document.getElementById('searchInput');
+                input.value = name;
+                input.dispatchEvent(new Event('input'));
+            }, 100);
+        }
+
+        // ================= РЕНДЕР ТРЕКОВ =================
+        function renderTracks(tracks, containerId) {
+            const el = document.getElementById(containerId);
+            if (!tracks.length) { el.innerHTML = '<div class="empty">Ничего не найдено</div>'; return; }
+            el.innerHTML = tracks.map(t => `
+                <div class="track" data-id="${t.id}" onclick="playTrack(${t.id}, '${t.title.replace(/'/g, "\\'")}', '${t.artist.replace(/'/g, "\\'")}')">
+                    <img src="${t.cover}" alt="">
+                    <div class="info">
+                        <div class="title">${t.title}</div>
+                        <div class="artist">${t.artist}</div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // ================= ВОСПРОИЗВЕДЕНИЕ =================
+        let currentTrackId = null;
+
+        function playTrack(id, title, artist) {
+            currentTrackId = id;
+            document.querySelectorAll('.track').forEach(el => el.classList.remove('active'));
+            document.querySelectorAll(`.track[data-id="${id}"]`).forEach(el => el.classList.add('active'));
+            const audio = document.getElementById('audio');
+            audio.src = `/api/stream/${id}`;
+            audio.play().catch(e => console.error('play error', e));
+            document.getElementById('nowPlaying').textContent = `${artist} — ${title}`;
+        }
+
+        // ================= НАСТРОЙКИ =================
+        const settingsToggle = document.getElementById('settingsToggle');
+        const settingsPanel = document.getElementById('settingsPanel');
+
+        settingsToggle.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const isOpen = settingsPanel.style.right === '0px';
+            settingsPanel.style.right = isOpen ? '-300px' : '0px';
+        });
+
+        settingsPanel.addEventListener('click', (e) => e.stopPropagation());
+
+        document.addEventListener('click', () => {
+            settingsPanel.style.right = '-300px';
+        });
+
+        // громкость
+        document.getElementById('volSlider').addEventListener('input', (e) => {
+            document.getElementById('audio').volume = parseFloat(e.target.value);
+        });
+
+        // тема
+        document.getElementById('themeSelect').addEventListener('change', (e) => {
+            if (e.target.value === 'light') {
+                document.documentElement.style.setProperty('--bg', '#fff');
+                document.body.style.background = '#f5f5f5';
+                document.body.style.color = '#111';
+            } else {
+                document.body.style.background = '#12121a';
+                document.body.style.color = '#fff';
+            }
+        });
+
+        // ================= УТИЛИТЫ =================
+        function debounce(fn, delay) {
+            let t;
+            return (...args) => {
+                clearTimeout(t);
+                t = setTimeout(() => fn(...args), delay);
+            };
+        }
+
+        // ================= СТАРТ =================
+        checkToken();
+    </script>
+</body>
+</html>

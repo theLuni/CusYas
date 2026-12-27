@@ -1,0 +1,1395 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Player</title>
+    <!--
+      ============================================================
+      ШАБЛОН ПЛЕЕРА — dark liquid glass (iOS-стиль)
+      ============================================================
+      Полноэкранная карточка: клик по мини-плееру или обложке.
+      Не удаляй id/классы, на которых висит JS.
+
+      Главные id:
+        #authOverlay, #authBtn, #codeBox, #code, #authUrl
+        #content, .tab[data-tab]
+        #player, #nowPlaying, #audio, #prevBtn, #playPauseBtn, #nextBtn, #lyricsBtn
+        #seekBar, #timeDisplay, #volumeBar, #lyricsPanel, #lyricsText, #lyricsMeta
+        #nowPlayingCard, #npCover, #npTitle, #npArtist, #npBg, #miniCover
+        #settingsToggle, #settingsPanel, #volSlider, #qualitySelect, #themeSelect
+        #codeEditor
+      ============================================================
+    -->
+    <style>
+        :root {
+            --bg: #0a0a0f;
+            --glass: rgba(255, 255, 255, 0.08);
+            --glass-strong: rgba(255, 255, 255, 0.14);
+            --glass-border: rgba(255, 255, 255, 0.18);
+            --text: #f5f5f7;
+            --muted: rgba(255, 255, 255, 0.55);
+            --accent: #fc3f1d;
+            --accent-soft: rgba(252, 63, 29, 0.35);
+            --radius: 18px;
+            --ease: cubic-bezier(0.32, 0.72, 0, 1);
+            --spring: cubic-bezier(0.34, 1.3, 0.64, 1);
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        html, body {
+            height: 100%;
+            background: var(--bg);
+            color: var(--text);
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+        body {
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* ---------- NAV ---------- */
+        nav {
+            display: flex;
+            gap: 8px;
+            padding: 12px 14px;
+            flex-shrink: 0;
+            background: rgba(10, 10, 15, 0.65);
+            backdrop-filter: blur(24px) saturate(180%);
+            -webkit-backdrop-filter: blur(24px) saturate(180%);
+            border-bottom: 1px solid var(--glass-border);
+            z-index: 20;
+        }
+        .tab {
+            background: var(--glass);
+            border: 1px solid transparent;
+            color: var(--muted);
+            padding: 8px 16px;
+            border-radius: 999px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 500;
+            transition: all 0.35s var(--ease);
+        }
+        .tab:hover { color: var(--text); background: var(--glass-strong); }
+        .tab.active {
+            color: #fff;
+            background: var(--accent);
+            border-color: transparent;
+            box-shadow: 0 4px 20px var(--accent-soft);
+        }
+
+        /* ---------- CONTENT ---------- */
+        #content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 12px 14px 8px;
+            min-height: 0;
+            scroll-behavior: smooth;
+        }
+        #content::-webkit-scrollbar { width: 6px; }
+        #content::-webkit-scrollbar-thumb {
+            background: rgba(255,255,255,0.15);
+            border-radius: 3px;
+        }
+
+        .search-input {
+            width: 100%;
+            padding: 14px 18px;
+            margin-bottom: 14px;
+            border-radius: 14px;
+            border: 1px solid var(--glass-border);
+            background: var(--glass);
+            backdrop-filter: blur(16px);
+            color: var(--text);
+            font-size: 15px;
+            outline: none;
+            transition: border-color 0.25s, box-shadow 0.25s;
+        }
+        .search-input:focus {
+            border-color: rgba(252, 63, 29, 0.5);
+            box-shadow: 0 0 0 3px var(--accent-soft);
+        }
+        .search-input::placeholder { color: var(--muted); }
+
+        /* ---------- TRACKS ---------- */
+        .track {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 10px 12px;
+            border-radius: 14px;
+            cursor: pointer;
+            transition: background 0.25s var(--ease), transform 0.25s var(--spring);
+            border: 1px solid transparent;
+        }
+        .track:hover {
+            background: var(--glass);
+            transform: scale(1.01);
+        }
+        .track:active { transform: scale(0.98); }
+        .track.active {
+            background: var(--glass-strong);
+            border-color: var(--glass-border);
+        }
+        .track img {
+            width: 48px;
+            height: 48px;
+            border-radius: 10px;
+            object-fit: cover;
+            flex-shrink: 0;
+            background: #1a1a22;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.35);
+        }
+        .track .info { flex: 1; min-width: 0; overflow: hidden; }
+        .track .title {
+            font-weight: 600;
+            font-size: 14px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .track .artist {
+            font-size: 12px;
+            color: var(--muted);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            margin-top: 2px;
+        }
+        .track .actions { display: flex; gap: 6px; flex-shrink: 0; }
+        .like-btn, .dislike-btn {
+            width: 34px;
+            height: 34px;
+            border-radius: 50%;
+            border: 1px solid var(--glass-border);
+            background: var(--glass);
+            color: var(--muted);
+            cursor: pointer;
+            font-size: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.25s var(--ease);
+        }
+        .like-btn:hover, .dislike-btn:hover {
+            color: #fff;
+            border-color: rgba(255,255,255,0.35);
+        }
+        .like-btn.liked {
+            background: var(--accent);
+            border-color: var(--accent);
+            color: #fff;
+            box-shadow: 0 2px 12px var(--accent-soft);
+        }
+
+        .artist-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+            gap: 16px;
+        }
+        .artist-card {
+            text-align: center;
+            cursor: pointer;
+            transition: transform 0.3s var(--spring);
+        }
+        .artist-card:hover { transform: scale(1.04); }
+        .artist-card:active { transform: scale(0.96); }
+        .artist-card img {
+            width: 100%;
+            aspect-ratio: 1;
+            border-radius: 50%;
+            object-fit: cover;
+            background: #1a1a22;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+        }
+        .artist-card .name {
+            margin-top: 10px;
+            font-size: 13px;
+            color: var(--muted);
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .empty {
+            text-align: center;
+            padding: 48px 16px;
+            color: var(--muted);
+        }
+
+        /* ---------- MINI PLAYER (glass bar) ---------- */
+        #player {
+            flex-shrink: 0;
+            padding: 10px 14px 14px;
+            background: rgba(14, 14, 20, 0.75);
+            backdrop-filter: blur(28px) saturate(180%);
+            -webkit-backdrop-filter: blur(28px) saturate(180%);
+            border-top: 1px solid var(--glass-border);
+            z-index: 30;
+        }
+        #player .player-top {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 10px;
+            cursor: pointer;
+        }
+        #miniCover {
+            width: 44px;
+            height: 44px;
+            border-radius: 10px;
+            object-fit: cover;
+            background: #1a1a22;
+            box-shadow: 0 4px 14px rgba(0,0,0,0.4);
+            flex-shrink: 0;
+            transition: transform 0.4s var(--spring);
+        }
+        #player .player-top:hover #miniCover { transform: scale(1.06); }
+        #player .now {
+            flex: 1;
+            min-width: 0;
+            font-size: 13px;
+            color: var(--muted);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        #player .now strong { color: var(--text); font-weight: 600; }
+        audio { display: none; }
+
+        .custom-controls {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .ctrl-btn {
+            width: 38px;
+            height: 38px;
+            border-radius: 50%;
+            border: 1px solid var(--glass-border);
+            background: var(--glass);
+            color: var(--text);
+            cursor: pointer;
+            font-size: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            transition: transform 0.25s var(--spring), background 0.25s, box-shadow 0.25s;
+        }
+        .ctrl-btn:hover {
+            background: var(--glass-strong);
+            transform: scale(1.08);
+        }
+        .ctrl-btn:active { transform: scale(0.92); }
+        .ctrl-btn.play {
+            background: var(--accent);
+            border-color: var(--accent);
+            box-shadow: 0 4px 18px var(--accent-soft);
+            width: 44px;
+            height: 44px;
+            font-size: 16px;
+        }
+        .ctrl-btn.play:hover {
+            background: #e03616;
+            transform: scale(1.1);
+        }
+
+        #seekBar {
+            flex: 1;
+            min-width: 60px;
+            height: 4px;
+            accent-color: var(--accent);
+            cursor: pointer;
+        }
+        #timeDisplay {
+            flex-shrink: 0;
+            font-size: 11px;
+            color: var(--muted);
+            font-variant-numeric: tabular-nums;
+            min-width: 88px;
+            text-align: right;
+        }
+        #volumeBar {
+            width: 72px;
+            height: 4px;
+            accent-color: var(--accent);
+            flex-shrink: 0;
+        }
+
+        /* lyrics in mini */
+        .lyrics-panel {
+            margin-top: 10px;
+            max-height: 160px;
+            overflow-y: auto;
+            border-top: 1px solid var(--glass-border);
+            padding-top: 10px;
+            display: none;
+        }
+        .lyrics-text {
+            font-size: 14px;
+            line-height: 1.5;
+            color: #fff;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+        }
+        .lyrics-text.lyrics-synced { white-space: normal; }
+        .lyrics-line {
+            color: #fff;
+            opacity: 0.4;
+            padding: 4px 0;
+            cursor: pointer;
+            transition: opacity 0.2s, transform 0.25s var(--ease);
+        }
+        .lyrics-line:hover { opacity: 0.75; }
+        .lyrics-line.active {
+            opacity: 1;
+            font-weight: 600;
+            transform: scale(1.02);
+        }
+        .lyrics-meta {
+            font-size: 11px;
+            color: var(--muted);
+            margin-bottom: 6px;
+        }
+
+        /* ---------- FULLSCREEN NOW PLAYING CARD ---------- */
+        #nowPlayingCard {
+            position: fixed;
+            inset: 0;
+            z-index: 100;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-end;
+            padding: 0;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.4s var(--ease);
+        }
+        #nowPlayingCard.open {
+            opacity: 1;
+            pointer-events: auto;
+        }
+        .np-bg {
+            position: absolute;
+            inset: 0;
+            background-size: cover;
+            background-position: center;
+            filter: blur(48px) saturate(1.4) brightness(0.45);
+            transform: scale(1.15);
+            transition: background-image 0.6s ease, opacity 0.5s;
+        }
+        .np-bg::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(180deg, rgba(10,10,15,0.2) 0%, rgba(10,10,15,0.85) 55%, rgba(10,10,15,0.95) 100%);
+        }
+        .np-sheet {
+            position: relative;
+            width: 100%;
+            max-width: 480px;
+            max-height: 100%;
+            padding: 20px 24px 36px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            transform: translateY(40px) scale(0.96);
+            transition: transform 0.5s var(--spring);
+            overflow-y: auto;
+        }
+        #nowPlayingCard.open .np-sheet {
+            transform: translateY(0) scale(1);
+        }
+        .np-handle {
+            width: 36px;
+            height: 5px;
+            border-radius: 3px;
+            background: rgba(255,255,255,0.25);
+            margin-bottom: 20px;
+            cursor: pointer;
+        }
+        .np-cover-wrap {
+            width: min(72vw, 300px);
+            aspect-ratio: 1;
+            border-radius: 20px;
+            overflow: hidden;
+            box-shadow:
+                0 24px 60px rgba(0,0,0,0.55),
+                0 0 0 1px rgba(255,255,255,0.08);
+            margin-bottom: 28px;
+            transition: transform 0.5s var(--spring);
+        }
+        #nowPlayingCard.open .np-cover-wrap {
+            animation: coverIn 0.6s var(--spring);
+        }
+        @keyframes coverIn {
+            from { transform: scale(0.88); opacity: 0.6; }
+            to { transform: scale(1); opacity: 1; }
+        }
+        #npCover {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+            background: #1a1a22;
+        }
+        .np-title {
+            font-size: 22px;
+            font-weight: 700;
+            text-align: center;
+            letter-spacing: -0.02em;
+            margin-bottom: 6px;
+            max-width: 100%;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .np-artist {
+            font-size: 15px;
+            color: var(--muted);
+            text-align: center;
+            margin-bottom: 24px;
+            max-width: 100%;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .np-seek-row {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 8px;
+        }
+        .np-seek-row input[type="range"] {
+            flex: 1;
+            height: 4px;
+            accent-color: var(--accent);
+            cursor: pointer;
+        }
+        .np-time {
+            font-size: 11px;
+            color: var(--muted);
+            font-variant-numeric: tabular-nums;
+            min-width: 36px;
+        }
+        .np-controls {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 28px;
+            margin: 16px 0 20px;
+        }
+        .np-controls .ctrl-btn {
+            width: 48px;
+            height: 48px;
+            font-size: 18px;
+            background: var(--glass-strong);
+            backdrop-filter: blur(12px);
+        }
+        .np-controls .ctrl-btn.play {
+            width: 68px;
+            height: 68px;
+            font-size: 24px;
+            border-radius: 50%;
+        }
+        .np-lyrics {
+            width: 100%;
+            max-height: 180px;
+            overflow-y: auto;
+            padding: 14px 16px;
+            border-radius: var(--radius);
+            background: var(--glass);
+            border: 1px solid var(--glass-border);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            margin-top: 8px;
+        }
+        .np-lyrics .lyrics-text { font-size: 15px; text-align: center; }
+        .np-lyrics .lyrics-line { padding: 5px 0; }
+        .np-close-hint {
+            margin-top: 16px;
+            font-size: 12px;
+            color: var(--muted);
+            opacity: 0.7;
+        }
+
+        /* ---------- SETTINGS ---------- */
+        #settingsToggle {
+            position: fixed;
+            right: 0;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 34px;
+            height: 56px;
+            cursor: pointer;
+            z-index: 1000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 12px 0 0 12px;
+            border: 1px solid var(--glass-border);
+            border-right: none;
+            background: rgba(20, 20, 28, 0.85);
+            backdrop-filter: blur(16px);
+            color: var(--text);
+            font-size: 16px;
+            transition: background 0.25s;
+        }
+        #settingsToggle:hover { background: rgba(40, 40, 55, 0.9); }
+
+        #settingsPanel {
+            position: fixed;
+            right: 0;
+            top: 0;
+            width: min(340px, 100vw);
+            height: 100vh;
+            overflow-y: auto;
+            padding: 24px 20px;
+            z-index: 999;
+            background: rgba(16, 16, 22, 0.92);
+            backdrop-filter: blur(32px) saturate(160%);
+            -webkit-backdrop-filter: blur(32px) saturate(160%);
+            border-left: 1px solid var(--glass-border);
+            box-shadow: -12px 0 40px rgba(0,0,0,0.4);
+            color: var(--text);
+            display: none;
+        }
+        #settingsPanel h3 { margin-bottom: 14px; font-size: 18px; }
+        #settingsPanel .setting { margin-bottom: 16px; }
+        #settingsPanel label {
+            display: block;
+            font-size: 12px;
+            color: var(--muted);
+            margin-bottom: 6px;
+        }
+        #settingsPanel input[type="range"],
+        #settingsPanel select { width: 100%; }
+        #settingsPanel select {
+            padding: 10px;
+            border-radius: 10px;
+            border: 1px solid var(--glass-border);
+            background: var(--glass);
+            color: var(--text);
+        }
+        .code-editor {
+            width: 100%;
+            min-height: 200px;
+            font-family: ui-monospace, monospace;
+            font-size: 12px;
+            resize: vertical;
+            border-radius: 12px;
+            border: 1px solid var(--glass-border);
+            background: rgba(0,0,0,0.35);
+            color: #9f9;
+            padding: 12px;
+        }
+        .editor-actions {
+            display: flex;
+            gap: 8px;
+            margin-top: 10px;
+            flex-wrap: wrap;
+        }
+        .editor-actions button {
+            flex: 1;
+            min-width: 80px;
+            padding: 10px;
+            border-radius: 12px;
+            border: 1px solid var(--glass-border);
+            background: var(--glass);
+            color: var(--text);
+            cursor: pointer;
+            font-size: 13px;
+            transition: background 0.2s;
+        }
+        .editor-actions button.apply {
+            background: var(--accent);
+            border-color: var(--accent);
+        }
+        .editor-actions button:hover { opacity: 0.9; }
+
+        /* ---------- AUTH ---------- */
+        #authOverlay {
+            position: fixed;
+            inset: 0;
+            z-index: 2000;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 16px;
+            background: rgba(10, 10, 15, 0.92);
+            backdrop-filter: blur(24px);
+        }
+        #authOverlay h2 { font-weight: 700; letter-spacing: -0.02em; }
+        #authBtn {
+            background: var(--accent);
+            border: none;
+            color: #fff;
+            padding: 14px 32px;
+            border-radius: 14px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            box-shadow: 0 8px 28px var(--accent-soft);
+            transition: transform 0.25s var(--spring);
+        }
+        #authBtn:hover { transform: scale(1.04); }
+        #authBtn:active { transform: scale(0.96); }
+        #codeBox .code {
+            font-size: 28px;
+            letter-spacing: 0.2em;
+            margin: 12px 0;
+            color: var(--accent);
+            font-weight: 700;
+        }
+        #codeBox a { color: var(--accent); }
+
+        /* wave more button */
+        #waveList > button {
+            display: block;
+            margin: 16px auto;
+            padding: 12px 28px;
+            border-radius: 14px;
+            border: 1px solid var(--glass-border);
+            background: var(--glass);
+            color: var(--text);
+            cursor: pointer;
+            backdrop-filter: blur(12px);
+            transition: all 0.25s var(--ease);
+        }
+        #waveList > button:hover {
+            background: var(--glass-strong);
+            border-color: var(--accent);
+        }
+    </style>
+</head>
+<body>
+
+    <div id="authOverlay">
+        <h2>Яндекс Музыка</h2>
+        <button id="authBtn" onclick="startAuth()">Войти через Яндекс</button>
+        <div id="codeBox" style="display:none">
+            <p>Откройте ссылку и введите код:</p>
+            <div class="code" id="code"></div>
+            <a id="authUrl" href="#" target="_blank">Открыть страницу подтверждения</a>
+        </div>
+    </div>
+
+    <nav>
+        <button data-tab="search" class="tab active">Поиск</button>
+        <button data-tab="collection" class="tab">Коллекция</button>
+        <button data-tab="wave" class="tab">Волна</button>
+        <button data-tab="artists" class="tab">Исполнители</button>
+    </nav>
+
+    <div id="content"></div>
+
+    <!-- мини-плеер -->
+    <div id="player">
+        <div class="player-top" id="playerTop" title="Открыть карточку">
+            <img id="miniCover" src="" alt="">
+            <div class="now" id="nowPlaying">Ничего не играет</div>
+        </div>
+        <audio id="audio"></audio>
+        <div class="custom-controls">
+            <button class="ctrl-btn" id="prevBtn" onclick="playPrev()" title="Предыдущий">⏮</button>
+            <button class="ctrl-btn play" id="playPauseBtn" onclick="togglePlay()" title="Играть/Пауза">▶</button>
+            <button class="ctrl-btn" id="nextBtn" onclick="playNext()" title="Следующий">⏭</button>
+            <button class="ctrl-btn" id="lyricsBtn" onclick="toggleLyrics()" title="Текст песни">♪</button>
+            <input type="range" id="seekBar" min="0" max="100" value="0">
+            <span id="timeDisplay">0:00 / 0:00</span>
+            <input type="range" id="volumeBar" min="0" max="1" step="0.01" value="1">
+        </div>
+        <div id="lyricsPanel" class="lyrics-panel">
+            <div class="lyrics-meta" id="lyricsMeta"></div>
+            <div class="lyrics-text" id="lyricsText"></div>
+        </div>
+    </div>
+
+    <!-- полноэкранная карточка -->
+    <div id="nowPlayingCard">
+        <div class="np-bg" id="npBg"></div>
+        <div class="np-sheet">
+            <div class="np-handle" id="npHandle" title="Закрыть"></div>
+            <div class="np-cover-wrap">
+                <img id="npCover" src="" alt="">
+            </div>
+            <div class="np-title" id="npTitle">—</div>
+            <div class="np-artist" id="npArtist">—</div>
+            <div class="np-seek-row">
+                <span class="np-time" id="npTimeCur">0:00</span>
+                <input type="range" id="npSeek" min="0" max="100" value="0">
+                <span class="np-time" id="npTimeDur">0:00</span>
+            </div>
+            <div class="np-controls">
+                <button class="ctrl-btn" onclick="playPrev()">⏮</button>
+                <button class="ctrl-btn play" id="npPlayBtn" onclick="togglePlay()">▶</button>
+                <button class="ctrl-btn" onclick="playNext()">⏭</button>
+            </div>
+            <div class="np-lyrics" id="npLyricsBox">
+                <div class="lyrics-meta" id="npLyricsMeta"></div>
+                <div class="lyrics-text" id="npLyricsText"></div>
+            </div>
+            <div class="np-close-hint">свайп вниз или тап по полоске — закрыть</div>
+        </div>
+    </div>
+
+    <div id="settingsToggle">⚙</div>
+
+    <div id="settingsPanel">
+        <h3>Настройки</h3>
+        <div class="setting">
+            <label>Громкость</label>
+            <input type="range" id="volSlider" min="0" max="1" step="0.01" value="1">
+        </div>
+        <div class="setting">
+            <label>Качество звука</label>
+            <select id="qualitySelect">
+                <option value="low">Низкое</option>
+                <option value="normal" selected>Обычное</option>
+                <option value="high">Высокое</option>
+            </select>
+        </div>
+        <div class="setting">
+            <label>Тема</label>
+            <select id="themeSelect">
+                <option value="dark" selected>Тёмная</option>
+                <option value="light">Светлая</option>
+            </select>
+        </div>
+        <hr style="border-color: rgba(255,255,255,0.1); margin: 16px 0;">
+        <h3>Код в потоке</h3>
+        <p style="font-size:12px;color:var(--muted);margin-bottom:8px;">
+            HTML/CSS/JS плеера. «Применить» — сохранение и перезагрузка.
+        </p>
+        <textarea id="codeEditor" class="code-editor" spellcheck="false" rows="16"></textarea>
+        <div class="editor-actions">
+            <button class="apply" onclick="applyCode()">Применить</button>
+            <button onclick="loadCode()">Обновить</button>
+            <button onclick="resetCode()">Сброс</button>
+        </div>
+    </div>
+
+    <script>
+        // ================= АВТОРИЗАЦИЯ =================
+        let authPoll = null;
+
+        async function startAuth() {
+            document.getElementById('authBtn').style.display = 'none';
+            const res = await fetch('/api/auth', { method: 'POST' });
+            const data = await res.json();
+            if (data.user_code) {
+                document.getElementById('codeBox').style.display = 'block';
+                document.getElementById('code').textContent = data.user_code;
+                document.getElementById('authUrl').href = data.url;
+                authPoll = setInterval(checkAuth, 3000);
+            } else {
+                checkToken();
+            }
+        }
+
+        async function checkAuth() {
+            const res = await fetch('/api/auth/status');
+            const data = await res.json();
+            if (data.done) {
+                clearInterval(authPoll);
+                document.getElementById('authOverlay').style.display = 'none';
+                init();
+            }
+        }
+
+        async function checkToken() {
+            const res = await fetch('/api/tracks');
+            if (res.status === 200) {
+                document.getElementById('authOverlay').style.display = 'none';
+                init();
+            }
+        }
+
+        // ================= ВКЛАДКИ =================
+        let currentTab = 'search';
+
+        function init() {
+            renderTab(currentTab);
+        }
+
+        document.querySelectorAll('.tab').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                currentTab = btn.dataset.tab;
+                renderTab(currentTab);
+            });
+        });
+
+        function renderTab(tab) {
+            const content = document.getElementById('content');
+            if (tab === 'search') {
+                content.innerHTML = `
+                    <input class="search-input" id="searchInput" placeholder="Поиск треков..." autofocus>
+                    <div id="searchResults"></div>
+                `;
+                const input = document.getElementById('searchInput');
+                input.addEventListener('input', debounce(async () => {
+                    const q = input.value.trim();
+                    if (!q) { document.getElementById('searchResults').innerHTML = ''; return; }
+                    const res = await fetch('/api/search?q=' + encodeURIComponent(q));
+                    const tracks = await res.json();
+                    renderTracks(tracks, 'searchResults');
+                }, 400));
+            } else if (tab === 'collection') {
+                content.innerHTML = `<div id="collectionList"><div class="empty">Загрузка...</div></div>`;
+                loadCollection();
+            } else if (tab === 'wave') {
+                content.innerHTML = `<div id="waveList"><div class="empty">Загрузка волны...</div></div>`;
+                loadWave();
+            } else if (tab === 'artists') {
+                content.innerHTML = `<div id="artistsList"><div class="empty">Загрузка...</div></div>`;
+                loadArtists();
+            }
+        }
+
+        async function loadCollection() {
+            const res = await fetch('/api/tracks');
+            if (res.status === 401) {
+                document.getElementById('authOverlay').style.display = 'flex';
+                return;
+            }
+            const tracks = await res.json();
+            renderTracks(tracks, 'collectionList');
+        }
+
+        async function loadArtists() {
+            const res = await fetch('/api/artists');
+            const artists = await res.json();
+            const el = document.getElementById('artistsList');
+            if (!artists.length) { el.innerHTML = '<div class="empty">Нет исполнителей</div>'; return; }
+            el.innerHTML = '<div class="artist-grid">' + artists.map(a => `
+                <div class="artist-card" onclick="searchArtist('${a.name.replace(/'/g, "\\'")}')">
+                    <img src="${a.cover || ''}" alt="">
+                    <div class="name">${a.name}</div>
+                </div>
+            `).join('') + '</div>';
+        }
+
+        function searchArtist(name) {
+            document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+            document.querySelector('[data-tab="search"]').classList.add('active');
+            currentTab = 'search';
+            renderTab('search');
+            setTimeout(() => {
+                const input = document.getElementById('searchInput');
+                input.value = name;
+                input.dispatchEvent(new Event('input'));
+            }, 100);
+        }
+
+        function renderTracks(tracks, containerId) {
+            const el = document.getElementById(containerId);
+            if (!tracks.length) {
+                el.innerHTML = '<div class="empty">Ничего не найдено</div>';
+                return;
+            }
+            const slice = tracks.slice(0, 100);
+            window._lastRenderedTracks = slice;
+            el.innerHTML = slice.map(t => `
+                <div class="track" data-id="${t.id}" onclick="playTrack(${t.id}, '${String(t.title).replace(/'/g, "\\'")}', '${String(t.artist).replace(/'/g, "\\'")}', '${String(t.cover || '').replace(/'/g, "\\'")}')">
+                    <img src="${t.cover || ''}" alt="">
+                    <div class="info">
+                        <div class="title">${t.title}</div>
+                        <div class="artist">${t.artist}</div>
+                    </div>
+                    <div class="actions">
+                        <button class="like-btn ${t.liked ? 'liked' : ''}" onclick="event.stopPropagation(); toggleLike(${t.id}, this)" title="Нравится">♥</button>
+                        <button class="dislike-btn" onclick="event.stopPropagation(); dislikeTrack(${t.id}, this)" title="Не нравится">✕</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        async function toggleLike(trackId, btn) {
+            const isLiked = btn.classList.contains('liked');
+            const url = isLiked ? `/api/dislike/${trackId}` : `/api/like/${trackId}`;
+            const res = await fetch(url, { method: 'POST' });
+            if (res.ok) btn.classList.toggle('liked');
+        }
+
+        async function dislikeTrack(trackId, btn) {
+            const res = await fetch(`/api/dislike/${trackId}`, { method: 'POST' });
+            if (res.ok) {
+                const trackEl = btn.closest('.track');
+                if (trackEl && currentTab === 'collection') {
+                    trackEl.remove();
+                } else {
+                    const likeBtn = trackEl && trackEl.querySelector('.like-btn');
+                    if (likeBtn) likeBtn.classList.remove('liked');
+                }
+            }
+        }
+
+        async function loadWave() {
+            const res = await fetch('/api/wave/start', { method: 'POST' });
+            if (!res.ok) {
+                document.getElementById('waveList').innerHTML = '<div class="empty">Ошибка запуска волны</div>';
+                return;
+            }
+            const tracks = await res.json();
+            renderTracks(tracks, 'waveList');
+            addWaveMoreButton();
+        }
+
+        function addWaveMoreButton() {
+            const el = document.getElementById('waveList');
+            if (!el) return;
+            const btn = document.createElement('button');
+            btn.textContent = 'Загрузить ещё';
+            btn.onclick = async () => {
+                btn.textContent = 'Загрузка...';
+                const res = await fetch('/api/wave/next', { method: 'POST' });
+                const tracks = await res.json();
+                if (tracks && tracks.length) {
+                    const current = window._lastRenderedTracks || [];
+                    const merged = current.concat(tracks);
+                    renderTracks(merged, 'waveList');
+                    if (currentSource === 'wave' && queue.length) {
+                        queue = queue.concat(tracks);
+                    }
+                }
+                addWaveMoreButton();
+            };
+            el.appendChild(btn);
+        }
+
+        // ================= ОЧЕРЕДЬ =================
+        let queue = [];
+        let queueIndex = -1;
+        let currentTrackId = null;
+        let currentCover = '';
+        let currentTitle = '';
+        let currentArtist = '';
+        let currentSource = 'search';
+        let waveLoading = false;
+        let isSwitching = false;
+
+        function playTrack(id, title, artist, cover) {
+            const tracks = window._lastRenderedTracks || [];
+            queue = tracks.slice();
+            queueIndex = queue.findIndex(t => t.id == id);
+            if (queueIndex === -1) {
+                queue = [{ id, title, artist, cover: cover || '' }];
+                queueIndex = 0;
+            }
+            currentSource = currentTab;
+            const c = cover || (queue[queueIndex] && queue[queueIndex].cover) || '';
+            startPlayback(id, title, artist, c);
+        }
+
+        function startPlayback(id, title, artist, cover) {
+            isSwitching = true;
+            currentTrackId = id;
+            currentTitle = title || '';
+            currentArtist = artist || '';
+            currentCover = cover || (queue[queueIndex] && queue[queueIndex].cover) || '';
+
+            document.querySelectorAll('.track').forEach(el => el.classList.remove('active'));
+            document.querySelectorAll(`.track[data-id="${id}"]`).forEach(el => el.classList.add('active'));
+
+            const audio = document.getElementById('audio');
+            try { audio.pause(); } catch (e) {}
+            audio.src = `/api/stream/${id}`;
+            audio.play().catch(e => {
+                if (e.name === 'AbortError') return;
+                console.error('play error', e);
+                document.getElementById('nowPlaying').textContent = `Ошибка: ${artist} — ${title}`;
+            });
+
+            updateNowPlayingUI(title, artist, currentCover);
+            document.getElementById('playPauseBtn').textContent = '⏸';
+            const npPlay = document.getElementById('npPlayBtn');
+            if (npPlay) npPlay.textContent = '⏸';
+
+            fetch('/api/wave/feedback', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ track_id: id, event: 'started' })
+            }).catch(() => {});
+
+            lyricsActiveIdx = -1;
+            lyricsLoadedFor = null;
+            loadLyrics(id);
+
+            setTimeout(() => { isSwitching = false; }, 300);
+        }
+
+        function updateNowPlayingUI(title, artist, cover) {
+            const now = document.getElementById('nowPlaying');
+            now.innerHTML = artist
+                ? `<strong>${escapeHtml(title)}</strong> · ${escapeHtml(artist)}`
+                : escapeHtml(title || 'Ничего не играет');
+
+            const mini = document.getElementById('miniCover');
+            const npCover = document.getElementById('npCover');
+            const npBg = document.getElementById('npBg');
+            const url = cover || '';
+            if (mini) {
+                mini.src = url;
+                mini.style.display = url ? 'block' : 'none';
+            }
+            if (npCover) npCover.src = url;
+            if (npBg) {
+                npBg.style.backgroundImage = url ? `url(${url})` : 'none';
+            }
+            document.getElementById('npTitle').textContent = title || '—';
+            document.getElementById('npArtist').textContent = artist || '—';
+        }
+
+        // ================= FULLSCREEN CARD =================
+        const npCard = document.getElementById('nowPlayingCard');
+        let cardOpen = false;
+
+        function openNowPlayingCard() {
+            if (!currentTrackId) return;
+            cardOpen = true;
+            npCard.classList.add('open');
+            // синхронизируем текст в карточке
+            syncLyricsToCard();
+        }
+
+        function closeNowPlayingCard() {
+            cardOpen = false;
+            npCard.classList.remove('open');
+        }
+
+        document.getElementById('playerTop').addEventListener('click', openNowPlayingCard);
+        document.getElementById('npHandle').addEventListener('click', closeNowPlayingCard);
+        npCard.addEventListener('click', (e) => {
+            if (e.target === npCard || e.target.classList.contains('np-bg')) closeNowPlayingCard();
+        });
+
+        // свайп вниз по sheet
+        (function () {
+            const sheet = npCard.querySelector('.np-sheet');
+            let startY = 0;
+            sheet.addEventListener('touchstart', (e) => {
+                startY = e.touches[0].clientY;
+            }, { passive: true });
+            sheet.addEventListener('touchend', (e) => {
+                const dy = e.changedTouches[0].clientY - startY;
+                if (dy > 80) closeNowPlayingCard();
+            }, { passive: true });
+        })();
+
+        // ================= LYRICS =================
+        let lyricsVisible = false;
+        let lyricsLoadedFor = null;
+        let lyricsLines = [];
+        let lyricsActiveIdx = -1;
+
+        async function loadLyrics(trackId) {
+            const textEl = document.getElementById('lyricsText');
+            const metaEl = document.getElementById('lyricsMeta');
+            if (!textEl) return;
+
+            lyricsLoadedFor = trackId;
+            lyricsLines = [];
+            lyricsActiveIdx = -1;
+
+            textEl.textContent = 'Загрузка текста...';
+            textEl.classList.remove('lyrics-synced', 'lyrics-empty');
+            metaEl.textContent = '';
+
+            try {
+                const res = await fetch(`/api/lyrics/${trackId}`);
+                const data = await res.json();
+
+                if (data.synced && data.lines && data.lines.length) {
+                    lyricsLines = data.lines;
+                    const html = data.lines.map((ln, i) =>
+                        `<div class="lyrics-line" data-idx="${i}" data-time="${ln.time}">${escapeHtml(ln.text)}</div>`
+                    ).join('');
+                    textEl.innerHTML = html;
+                    textEl.classList.add('lyrics-synced');
+                    bindLyricsClicks(textEl);
+                    metaEl.textContent = (data.writers && data.writers.length)
+                        ? 'Авторы: ' + data.writers.join(', ') + ' · с таймкодами'
+                        : 'С таймкодами · клик — перемотка';
+                } else if (data.text) {
+                    textEl.textContent = data.text;
+                    textEl.classList.remove('lyrics-empty', 'lyrics-synced');
+                    metaEl.textContent = (data.writers && data.writers.length)
+                        ? 'Авторы: ' + data.writers.join(', ')
+                        : '';
+                } else {
+                    textEl.textContent = data.error === 'no lyrics'
+                        ? 'Текст недоступен'
+                        : (data.error || 'Текст не найден');
+                    textEl.classList.add('lyrics-empty');
+                    textEl.classList.remove('lyrics-synced');
+                    metaEl.textContent = '';
+                }
+                syncLyricsToCard();
+                updateLyricsHighlight(document.getElementById('audio').currentTime || 0);
+            } catch (e) {
+                textEl.textContent = 'Ошибка загрузки текста';
+                textEl.classList.add('lyrics-empty');
+                syncLyricsToCard();
+            }
+        }
+
+        function bindLyricsClicks(root) {
+            root.querySelectorAll('.lyrics-line').forEach(el => {
+                el.addEventListener('click', () => {
+                    const t = parseFloat(el.dataset.time);
+                    const audio = document.getElementById('audio');
+                    if (audio && !isNaN(t)) {
+                        audio.currentTime = t;
+                        updateLyricsHighlight(t);
+                    }
+                });
+            });
+        }
+
+        function syncLyricsToCard() {
+            const srcText = document.getElementById('lyricsText');
+            const srcMeta = document.getElementById('lyricsMeta');
+            const dstText = document.getElementById('npLyricsText');
+            const dstMeta = document.getElementById('npLyricsMeta');
+            if (!dstText) return;
+            dstText.innerHTML = srcText.innerHTML;
+            dstText.className = srcText.className;
+            dstMeta.textContent = srcMeta.textContent;
+            if (dstText.classList.contains('lyrics-synced')) {
+                bindLyricsClicks(dstText);
+            }
+        }
+
+        function escapeHtml(s) {
+            return String(s)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        function updateLyricsHighlight(currentTime) {
+            if (!lyricsLines.length) return;
+            let idx = -1;
+            for (let i = 0; i < lyricsLines.length; i++) {
+                if (lyricsLines[i].time <= currentTime + 0.08) idx = i;
+                else break;
+            }
+            if (idx === lyricsActiveIdx) return;
+            lyricsActiveIdx = idx;
+
+            document.querySelectorAll('.lyrics-line.active').forEach(el => el.classList.remove('active'));
+            if (idx < 0) return;
+
+            document.querySelectorAll(`.lyrics-line[data-idx="${idx}"]`).forEach(line => {
+                line.classList.add('active');
+                // прокрутка в видимой панели
+                const panel = line.closest('.lyrics-panel, .np-lyrics');
+                if (panel && (panel.id === 'lyricsPanel' ? lyricsVisible : cardOpen)) {
+                    const panelRect = panel.getBoundingClientRect();
+                    const lineRect = line.getBoundingClientRect();
+                    const delta = (lineRect.top - panelRect.top)
+                        - panel.clientHeight / 2
+                        + lineRect.height / 2;
+                    panel.scrollTop += delta;
+                }
+            });
+        }
+
+        function toggleLyrics() {
+            const panel = document.getElementById('lyricsPanel');
+            lyricsVisible = !lyricsVisible;
+            panel.style.display = lyricsVisible ? 'block' : 'none';
+            if (lyricsVisible && currentTrackId) loadLyrics(currentTrackId);
+        }
+
+        function togglePlay() {
+            const audio = document.getElementById('audio');
+            if (!audio.src) return;
+            const btn = document.getElementById('playPauseBtn');
+            const npBtn = document.getElementById('npPlayBtn');
+            if (audio.paused) {
+                audio.play().catch(e => { if (e.name === 'AbortError') return; });
+                btn.textContent = '⏸';
+                if (npBtn) npBtn.textContent = '⏸';
+            } else {
+                audio.pause();
+                btn.textContent = '▶';
+                if (npBtn) npBtn.textContent = '▶';
+            }
+        }
+
+        function playNext() {
+            if (!queue.length) return;
+            queueIndex = (queueIndex + 1) % queue.length;
+            const t = queue[queueIndex];
+            startPlayback(t.id, t.title, t.artist, t.cover);
+
+            if (currentSource === 'wave' && !waveLoading && queueIndex >= queue.length - 2) {
+                waveLoading = true;
+                fetch('/api/wave/next', { method: 'POST' })
+                    .then(r => r.json())
+                    .then(newTracks => {
+                        if (newTracks && newTracks.length) {
+                            queue = queue.concat(newTracks);
+                            window._lastRenderedTracks = queue.slice();
+                            const waveEl = document.getElementById('waveList');
+                            if (waveEl) {
+                                renderTracks(queue, 'waveList');
+                                addWaveMoreButton();
+                            }
+                        }
+                    })
+                    .catch(e => console.error('wave next error', e))
+                    .finally(() => { waveLoading = false; });
+            }
+        }
+
+        function playPrev() {
+            if (!queue.length) return;
+            queueIndex = (queueIndex - 1 + queue.length) % queue.length;
+            const t = queue[queueIndex];
+            startPlayback(t.id, t.title, t.artist, t.cover);
+        }
+
+        const audioEl = document.getElementById('audio');
+        const seekBar = document.getElementById('seekBar');
+        const npSeek = document.getElementById('npSeek');
+        const timeDisplay = document.getElementById('timeDisplay');
+        const volumeBar = document.getElementById('volumeBar');
+
+        function fmt(s) {
+            s = Math.floor(s || 0);
+            return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+        }
+
+        audioEl.addEventListener('timeupdate', () => {
+            if (audioEl.duration) {
+                const pct = (audioEl.currentTime / audioEl.duration) * 100;
+                seekBar.value = pct;
+                if (npSeek) npSeek.value = pct;
+                timeDisplay.textContent = `${fmt(audioEl.currentTime)} / ${fmt(audioEl.duration)}`;
+                const cur = document.getElementById('npTimeCur');
+                const dur = document.getElementById('npTimeDur');
+                if (cur) cur.textContent = fmt(audioEl.currentTime);
+                if (dur) dur.textContent = fmt(audioEl.duration);
+            }
+            updateLyricsHighlight(audioEl.currentTime || 0);
+        });
+
+        audioEl.addEventListener('ended', () => {
+            if (isSwitching) return;
+            if (currentTrackId) {
+                fetch('/api/wave/feedback', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ track_id: currentTrackId, event: 'finished' })
+                }).catch(() => {});
+            }
+            playNext();
+        });
+
+        seekBar.addEventListener('input', () => {
+            if (audioEl.duration) {
+                audioEl.currentTime = (seekBar.value / 100) * audioEl.duration;
+            }
+        });
+        if (npSeek) {
+            npSeek.addEventListener('input', () => {
+                if (audioEl.duration) {
+                    audioEl.currentTime = (npSeek.value / 100) * audioEl.duration;
+                }
+            });
+        }
+
+        volumeBar.addEventListener('input', (e) => {
+            audioEl.volume = parseFloat(e.target.value);
+            document.getElementById('volSlider').value = e.target.value;
+        });
+
+        // ================= SETTINGS =================
+        const settingsToggle = document.getElementById('settingsToggle');
+        const settingsPanel = document.getElementById('settingsPanel');
+
+        settingsToggle.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const open = settingsPanel.style.display !== 'none' && settingsPanel.style.display !== '';
+            settingsPanel.style.display = open ? 'none' : 'block';
+        });
+        settingsPanel.addEventListener('click', (e) => e.stopPropagation());
+        document.addEventListener('click', () => {
+            settingsPanel.style.display = 'none';
+        });
+
+        document.getElementById('volSlider').addEventListener('input', (e) => {
+            audioEl.volume = parseFloat(e.target.value);
+            volumeBar.value = e.target.value;
+        });
+
+        document.getElementById('themeSelect').addEventListener('change', (e) => {
+            if (e.target.value === 'light') {
+                document.documentElement.style.setProperty('--bg', '#f0f0f5');
+                document.documentElement.style.setProperty('--text', '#111');
+                document.documentElement.style.setProperty('--muted', 'rgba(0,0,0,0.5)');
+                document.documentElement.style.setProperty('--glass', 'rgba(0,0,0,0.06)');
+                document.documentElement.style.setProperty('--glass-strong', 'rgba(0,0,0,0.1)');
+                document.documentElement.style.setProperty('--glass-border', 'rgba(0,0,0,0.12)');
+            } else {
+                document.documentElement.style.setProperty('--bg', '#0a0a0f');
+                document.documentElement.style.setProperty('--text', '#f5f5f7');
+                document.documentElement.style.setProperty('--muted', 'rgba(255,255,255,0.55)');
+                document.documentElement.style.setProperty('--glass', 'rgba(255,255,255,0.08)');
+                document.documentElement.style.setProperty('--glass-strong', 'rgba(255,255,255,0.14)');
+                document.documentElement.style.setProperty('--glass-border', 'rgba(255,255,255,0.18)');
+            }
+        });
+
+        async function loadCode() {
+            const res = await fetch('/api/player_code');
+            const data = await res.json();
+            document.getElementById('codeEditor').value = data.code || '';
+        }
+
+        async function applyCode() {
+            const code = document.getElementById('codeEditor').value;
+            const res = await fetch('/api/player_code', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ code })
+            });
+            if (res.ok) {
+                localStorage.setItem('ym_last_track', currentTrackId || '');
+                location.reload();
+            } else {
+                alert('Ошибка сохранения кода');
+            }
+        }
+
+        async function resetCode() {
+            if (!confirm('Сбросить код к эталонному?')) return;
+            const res = await fetch('/api/player_code/reset', { method: 'POST' });
+            if (res.ok) location.reload();
+        }
+
+        function debounce(fn, delay) {
+            let t;
+            return (...args) => {
+                clearTimeout(t);
+                t = setTimeout(() => fn(...args), delay);
+            };
+        }
+
+        checkToken();
+        loadCode();
+    </script>
+</body>
+</html>
